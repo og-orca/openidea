@@ -6,6 +6,7 @@ vi.mock("./WindowControls", () => ({
   ),
 }));
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { registerActions } from "@/platform/actions";
 import { commands, type Settings } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
@@ -91,6 +92,33 @@ describe("title bar gear menu", () => {
     fireEvent.click(screen.getByText("Theme"));
     fireEvent.click(await screen.findByText("High Contrast"));
     expect(useThemeOverride.getState().theme).toBe("dark-hc");
+  });
+});
+
+describe("an action added to the main toolbar", () => {
+  it("runs on what has focus, which the click does not take", async () => {
+    const focused: (Element | null)[] = [];
+    disposers.push(
+      registerActions([{ id: "test.focus", title: "Act", run: () => void focused.push(document.activeElement) }]),
+    );
+    const saved = useProject.getState();
+    const mainToolbar = { left: [], center: [], right: ["action:test.focus"], hidden: [] };
+    useProject.setState({ settings: { appearance: { mainToolbar } } as unknown as Settings });
+    try {
+      render(
+        <>
+          <TitleBar />
+          <textarea aria-label="Editor" />
+        </>,
+      );
+      const editor = screen.getByRole("textbox", { name: "Editor" });
+      editor.focus();
+      await userEvent.click(screen.getByRole("button", { name: "Act" }));
+      expect(focused).toEqual([editor]);
+      expect(editor).toHaveFocus();
+    } finally {
+      useProject.setState(saved);
+    }
   });
 });
 

@@ -136,3 +136,31 @@ test("the project colour gradient follows the Project widget", async ({ workbenc
   await expect(icon).toHaveCount(0);
   await expect.poll(anchor).toBe("");
 });
+
+test("Collapse All and Expand All on the main toolbar fold the focused editor", async ({ workbench: page }) => {
+  await page.evaluate(async () => {
+    const backendPath = "/src/editor/core/backend.ts";
+    const servicesPath = "/src/workbench/contributions.ts";
+    const projectPath = "/src/platform/project.ts";
+    const { docBackend } = await import(/* @vite-ignore */ backendPath);
+    const { editorService } = await import(/* @vite-ignore */ servicesPath);
+    const { useProject } = await import(/* @vite-ignore */ projectPath);
+    const settings = useProject.getState().settings;
+    const mainToolbar = { left: [], center: [], right: ["action:code.foldAll", "action:code.unfoldAll"], hidden: [] };
+    useProject.setState({ settings: { ...settings, appearance: { ...settings?.appearance, mainToolbar } } });
+    const path = "/dev/acme-api/total.ts";
+    docBackend().files.set(path, "export function total(a: number, b: number) {\n  return a + b;\n}\n");
+    await editorService().openFile(path);
+  });
+  const content = page.locator('.cm-editor[data-language="TypeScript"] .cm-content');
+  await content.click();
+  await expect(content).toBeFocused();
+  const toolbar = page.locator("header").first();
+  const fold = content.locator(".cm-foldPlaceholder");
+  // Held as a hand holds it: the editor takes a moment to notice that it lost focus.
+  await toolbar.getByRole("button", { name: "Collapse All", exact: true }).click({ delay: 100 });
+  await expect(fold).toHaveCount(1);
+  await expect(content).toBeFocused();
+  await toolbar.getByRole("button", { name: "Expand All", exact: true }).click({ delay: 100 });
+  await expect(fold).toHaveCount(0);
+});
